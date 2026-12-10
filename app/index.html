@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f5f7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AI 음성 판별">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<title>AI 음성 판별</title>
+<meta name="claude:search" content="태블릿용 AI 발신자 음성 판별 웹앱입니다. 음성 파일이나 녹음을 넣으면 청취기반·신호 음향·AI 탐지모델·출처 증명·절차맥락 다섯 가지 방법을 가중 융합해 AI 합성음인지 사람 목소리인지 판정하고, 특징별 측정값과 근거를 보여줍니다. 성능 평가 탭에서는 정답을 아는 음성 파일을 여러 개 넣어 오탐률·탐지율·AUC와 권장 기준값을 계산합니다. 흰 카드와 파란 강조색의 깔끔한 화면이며, 딥페이크 음성 탐지기·보이스 피싱 판별기와 비슷한 도구입니다."><style>
+:root {
+  --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --sub: #6e6e73; --faint: #aeaeb2;
+  --line: #e5e5ea; --fill: #ededf2; --blue: #0071e3; --blue-soft: #e8f2fd; --speech: #dcebfc;
+  --red: #ff3b30; --green: #28b450; --orange: #ff9500;
+  --shadow: 0 18px 40px rgba(0,0,0,.10), 0 2px 6px rgba(0,0,0,.04);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000; --card: #1c1c1e; --text: #f5f5f7; --sub: #98989d; --faint: #636366;
+    --line: #38383a; --fill: #2c2c2e; --blue: #0a84ff; --blue-soft: #0b2a4a; --speech: #12304f;
+    --red: #ff453a; --green: #30d158; --orange: #ff9f0a;
+    --shadow: 0 18px 40px rgba(0,0,0,.6); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --card: #1c1c1e; --text: #f5f5f7; --sub: #98989d; --faint: #636366;
+  --line: #38383a; --fill: #2c2c2e; --blue: #0a84ff; --blue-soft: #0b2a4a; --speech: #12304f;
+  --red: #ff453a; --green: #30d158; --orange: #ff9f0a;
+  --shadow: 0 18px 40px rgba(0,0,0,.6); color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased;
+}
+.wrap { max-width: 1180px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 28px calc(28px + env(safe-area-inset-bottom)); }
+header h1 { font-size: 34px; letter-spacing: -0.02em; margin: 0; font-weight: 700; }
+header p { margin: 6px 0 22px; color: var(--sub); font-size: 15px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.card { background: var(--card); border-radius: 24px; padding: 24px; min-width: 0; }
+.card.elevated { box-shadow: var(--shadow); }
+.card h2 { font-size: 19px; letter-spacing: -0.01em; margin: 0 0 14px; font-weight: 700; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.card h2 small { font-size: 13px; color: var(--sub); font-weight: 400; }
+.full { grid-column: 1 / -1; }
+
+/* 입력 */
+.status { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--blue); min-height: 30px; }
+.hint { color: var(--sub); font-size: 14px; min-height: 21px; margin-top: 2px; }
+.rec-row { display: flex; align-items: center; gap: 18px; margin: 18px 0 16px; }
+.rec-btn {
+  width: 76px; height: 76px; border-radius: 50%; border: 4px solid var(--fill); background: var(--card);
+  display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; transition: transform .12s;
+}
+.rec-btn:active { transform: scale(.94); }
+.rec-btn i { display: block; width: 54px; height: 54px; border-radius: 50%; background: var(--red); transition: all .2s; }
+.rec-btn.on i { width: 28px; height: 28px; border-radius: 7px; }
+.rec-label b { display: block; font-size: 17px; }
+.rec-label span { color: var(--sub); font-size: 14px; }
+.pills { display: flex; flex-wrap: wrap; gap: 10px; }
+.pill {
+  height: 44px; padding: 0 18px; border-radius: 22px; border: 0; cursor: pointer;
+  background: var(--fill); color: var(--blue); font: 600 15px/44px inherit; font-family: inherit;
+  transition: background .15s, transform .1s;
+}
+.pill:active { transform: scale(.97); }
+.pill:disabled { color: var(--faint); cursor: default; }
+.pill.primary { background: var(--blue); color: #fff; }
+.wave { position: relative; margin-top: 18px; height: 118px; border-radius: 16px; background: var(--bg); overflow: hidden; }
+.wave canvas { width: 100%; height: 100%; display: block; }
+.wave .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--sub); font-size: 14px; padding: 0 16px; }
+.wave .empty svg { display: block; margin: 0 auto 6px; }
+.info { color: var(--sub); font-size: 13px; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 결과 */
+.verdict-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; min-height: 96px; }
+.verdict { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.route { font-size: 15px; margin-top: 6px; }
+.rule { font-size: 13px; color: var(--sub); margin-top: 4px; }
+.figure { text-align: right; flex: none; }
+.figure b { display: block; font-size: 56px; line-height: 1; letter-spacing: -0.03em; font-weight: 700; }
+.figure span { font-size: 12px; color: var(--sub); }
+.placeholder { color: var(--faint); font-size: 18px; font-weight: 600; }
+.gauge { position: relative; height: 10px; background: var(--fill); border-radius: 5px; margin: 18px 0 6px; }
+.gauge .fillbar { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; width: 0; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.gauge .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--card); }
+.gauge-labels { position: relative; height: 18px; font-size: 12px; color: var(--sub); }
+.gauge-labels span { position: absolute; transform: translateX(-50%); }
+.gauge-labels span:first-child { transform: none; }
+.gauge-labels span:last-child { transform: translateX(-100%); }
+.mods { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+.mod-row { display: grid; grid-template-columns: 7.5em 3em 1fr 4.6em 3em; align-items: center; gap: 10px; min-height: 32px; font-size: 15px; }
+.mod-row.head { font-size: 12px; color: var(--sub); min-height: 22px; }
+.mod-row .w, .mod-row .c { color: var(--sub); }
+.bar { height: 6px; background: var(--fill); border-radius: 3px; overflow: hidden; }
+.bar b { display: block; height: 100%; border-radius: 3px; width: 0; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.mod-row .s { font-weight: 700; }
+.mod-row .abst { color: var(--faint); font-size: 13px; grid-column: 4 / 6; }
+.model-opt { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; color: var(--sub); cursor: pointer; min-height: 44px; }
+.model-opt input { width: 22px; height: 22px; accent-color: var(--blue); flex: none; margin: 0; }
+.model-opt b { color: var(--text); font-weight: 600; }
+
+/* 근거 목록 */
+.ev-head, .ev-row { display: grid; grid-template-columns: 8.5em 1.35fr 1.35fr 1.5fr 7.5em 6.5em; gap: 12px; align-items: center; }
+.ev-head { font-size: 12px; color: var(--sub); padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
+.ev-row { padding: 12px 8px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 15px; border-radius: 10px; }
+.ev-row:last-child { border-bottom: 0; }
+.ev-row:active, .ev-row.open { background: var(--blue-soft); }
+.ev-mod, .ev-ref { color: var(--sub); }
+.ev-name { font-weight: 600; }
+.ev-score { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.ev-score .bar { width: 46px; flex: none; }
+.ev-judge { font-weight: 700; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ev-row.abst { color: var(--faint); }
+.ev-row.abst .ev-mod, .ev-row.abst .ev-ref, .ev-row.abst .ev-name { color: var(--faint); font-weight: 400; }
+.ev-explain { grid-column: 1 / -1; display: none; color: var(--text); font-size: 14px; padding: 2px 0 2px; }
+.ev-row.open .ev-explain { display: block; }
+.ev-empty { color: var(--faint); padding: 26px 8px; text-align: center; }
+
+/* 요약 */
+.summary { margin: 0; padding-left: 0; list-style: none; }
+.summary li { padding: 7px 0 7px 18px; position: relative; font-size: 15px; }
+.summary li::before { content: ""; position: absolute; left: 2px; top: 16px; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.summary li.lead { padding-left: 0; font-weight: 700; }
+.summary li.lead::before { display: none; }
+/* 탭 */
+.tabs { display: inline-flex; background: var(--fill); border-radius: 12px; padding: 3px; margin: 0 0 20px; }
+.tabs a { min-height: 38px; padding: 0 18px; border-radius: 9px; display: flex; align-items: center; color: var(--sub); text-decoration: none; font-weight: 600; font-size: 15px; }
+.tabs a.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.tabs a:focus-visible, .pill:focus-visible, .seg button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* 평가 화면 */
+.add-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 4px 0 14px; }
+.add-btn { min-height: 92px; border-radius: 18px; border: 2px dashed var(--line); background: var(--bg); color: var(--text); font: inherit; cursor: pointer; padding: 12px; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; transition: border-color .15s, background .15s; }
+.add-btn b { font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.add-btn span { color: var(--sub); font-size: 13px; }
+.add-btn.drag { border-color: var(--blue); background: var(--blue-soft); }
+.add-btn .n { margin-left: auto; font-size: 22px; font-weight: 700; }
+.progress { height: 8px; background: var(--fill); border-radius: 4px; overflow: hidden; margin: 14px 0 6px; }
+.progress b { display: block; height: 100%; width: 0; background: var(--blue); border-radius: 4px; transition: width .3s; }
+.ev-note { color: var(--sub); font-size: 13px; margin-top: 10px; }
+.seg { display: inline-flex; background: var(--fill); border-radius: 10px; padding: 3px; flex-wrap: wrap; }
+.seg button { border: 0; background: none; font: 600 14px/1 inherit; font-family: inherit; color: var(--sub); min-height: 36px; padding: 0 14px; border-radius: 8px; cursor: pointer; }
+.seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.kpi { background: var(--bg); border-radius: 14px; padding: 12px 14px; }
+.kpi b { display: block; font-size: clamp(22px, 3vw, 30px); letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi span { font-size: 12px; color: var(--sub); }
+.kpi.bad b { color: var(--red); } .kpi.good b { color: var(--green); }
+.cm { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.cm th, .cm td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.cm th:first-child, .cm td:first-child { text-align: left; }
+.cm th { color: var(--sub); font-weight: 400; font-size: 12px; }
+.fig { position: relative; height: 230px; margin-top: 10px; }
+.fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.recs { margin: 14px 0 0; padding: 0; list-style: none; }
+.recs li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.recs li b { font-variant-numeric: tabular-nums; }
+.warn { color: var(--orange); font-weight: 600; }
+.scroll { overflow-x: auto; }
+.files { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 760px; font-variant-numeric: tabular-nums; }
+.files th { font-size: 12px; color: var(--sub); font-weight: 400; text-align: right; padding: 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.files td { padding: 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.files th:nth-child(-n+2), .files td:nth-child(-n+2) { text-align: left; }
+.files td.name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.files tr.wrong td { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.lab { border: 0; border-radius: 8px; min-height: 30px; padding: 0 10px; font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; }
+.lab.H { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
+.lab.A { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.x { border: 0; background: none; color: var(--faint); font-size: 20px; cursor: pointer; min-width: 36px; min-height: 36px; }
+.head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.head-row h2 { margin: 0; }
+.copybox { width: 100%; height: 140px; margin-top: 10px; font: 12px/1.4 ui-monospace, Menlo, monospace; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); padding: 10px; }
+@media (max-width: 700px) { .add-row { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+footer { color: var(--sub); font-size: 12px; margin-top: 18px; text-align: center; }
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 30px);
+  background: rgba(29,29,31,.92); color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 14px;
+  max-width: min(560px, calc(100% - 32px)); opacity: 0; pointer-events: none; transition: all .25s; z-index: 10;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 900px) {
+  .grid { grid-template-columns: 1fr; }
+  .ev-head { display: none; }
+  .ev-row { grid-template-columns: 1fr auto; gap: 4px 12px; }
+  .ev-mod { font-size: 12px; }
+  .ev-judge { grid-row: 1; grid-column: 2; }
+  .ev-name, .ev-val, .ev-ref { grid-column: 1 / -1; }
+  .ev-ref { font-size: 13px; }
+  .ev-score { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .wrap { padding-left: 16px; padding-right: 16px; }
+  header h1 { font-size: 28px; }
+  .card { padding: 18px; border-radius: 20px; }
+  .figure b { font-size: 44px; }
+  .verdict { font-size: 22px; }
+  .mod-row { grid-template-columns: 6.6em 2.6em 1fr 3.6em 2.6em; gap: 6px; font-size: 14px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 발신자 음성 판별</h1>
+    <p>청취기반 · 신호 음향 · AI 탐지모델 · 출처 증명 · 절차맥락 — 다섯 가지 방법을 가중 융합해 판정합니다.</p>
+    <nav class="tabs" aria-label="화면"><a href="#" id="tabMain" class="on">판별</a><a href="#eval" id="tabEval">성능 평가</a></nav>
+  </header>
+
+  <div class="grid" id="evalView" hidden>
+    <section class="card">
+      <h2>평가 데이터 <small>정답을 아는 음성 파일을 넣으면 한꺼번에 판별합니다</small></h2>
+      <div class="add-row">
+        <button class="add-btn" id="addH"><b><i class="dot" style="background:var(--green)"></i>사람 음성 추가<span class="n" id="nH">0</span></b><span>상담사·직원 녹음, 실제 통화 등 · 여러 개 선택 가능</span></button>
+        <button class="add-btn" id="addA"><b><i class="dot" style="background:var(--red)"></i>AI 음성 추가<span class="n" id="nA">0</span></b><span>TTS·음성복제·AI 챗봇 녹음 등 · 여러 개 선택 가능</span></button>
+      </div>
+      <input type="file" id="evH" accept="audio/*,.wav,.mp3,.m4a" multiple hidden>
+      <input type="file" id="evA" accept="audio/*,.wav,.mp3,.m4a" multiple hidden>
+      <div class="pills">
+        <button class="pill primary" id="evRun" disabled>평가 시작</button>
+        <button class="pill" id="evCopy" disabled>결과 CSV 복사</button>
+        <button class="pill" id="evClear" disabled>모두 지우기</button>
+      </div>
+      <div class="progress"><b id="evBar"></b></div>
+      <div class="hint" id="evStatus">파일을 추가하면 평가를 시작할 수 있습니다.</div>
+      <div class="ev-note">파일은 기기 밖으로 나가지 않습니다. 점수 결과만 이 브라우저에 저장되어 다시 열어도 남습니다. 사람·AI 각각 30개 이상이면 수치를 믿을 만합니다.</div>
+      <textarea class="copybox" id="evCsvBox" readonly hidden aria-label="CSV 결과"></textarea>
+    </section>
+
+    <section class="card elevated">
+      <div class="head-row"><h2>현재 기준 성능</h2>
+        <div class="seg" id="segOp"><button data-k="sig" class="on">신호 분석</button><button data-k="both">탐지모델 포함</button></div></div>
+      <div class="hint" id="opCap">AI ≥ 0.55 → 챗봇 · 사람 &lt; 0.35 → 상담사 · 그 사이는 보류</div>
+      <div class="kpis" id="kpis"></div>
+      <table class="cm" id="cm"></table>
+    </section>
+
+    <section class="card full">
+      <div class="head-row"><h2>점수 분포와 권장 기준값</h2>
+        <div class="seg" id="segDist"><button data-k="sig" class="on">신호 분석</button><button data-k="model">탐지모델 단독</button><button data-k="both">신호 + 탐지모델</button></div></div>
+      <div class="fig" id="distFig"><svg id="distSvg" role="img" aria-label="사람과 AI 음성의 점수 분포"></svg></div>
+      <ul class="recs" id="recs"></ul>
+    </section>
+
+    <section class="card full">
+      <div class="head-row"><h2>파일별 결과</h2>
+        <div class="seg" id="segFilter"><button data-k="all" class="on">전체</button><button data-k="wrong">틀린 것</button><button data-k="gray">보류</button></div></div>
+      <div class="scroll"><table class="files" id="files"></table></div>
+    </section>
+  </div>
+
+  <div class="grid" id="mainView">
+    <section class="card" id="inputCard">
+      <h2>음성 입력</h2>
+      <div class="status" id="status">음성 입력 대기 중</div>
+      <div class="hint" id="hint">녹음 버튼을 누르고 2~3문장(10초 내외) 말한 뒤 다시 누르세요.</div>
+      <div class="rec-row">
+        <button class="rec-btn" id="recBtn" aria-label="녹음 시작"><i></i></button>
+        <div class="rec-label"><b id="recTitle">녹음 시작</b><span id="recSub">최대 30초 · 마이크 권한 필요</span></div>
+      </div>
+      <div class="pills">
+        <button class="pill" id="fileBtn">음성 파일 열기</button>
+        <button class="pill" id="sampleBtn">AI 합성음 예시</button>
+        <button class="pill" id="noisyBtn">잡음 섞인 합성음</button>
+        <button class="pill" id="playBtn" disabled>재생</button>
+      </div>
+      <input type="file" id="fileInput" accept="audio/*,.wav,.mp3,.m4a" hidden>
+      <input type="file" id="captureInput" accept="audio/*" capture hidden>
+      <div class="wave" id="wave">
+        <canvas id="waveCanvas"></canvas>
+        <div class="empty" id="waveEmpty">
+          <div>
+            <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill="var(--blue-soft)"/><rect x="14" y="8" width="8" height="13" rx="4" fill="var(--blue)"/><path d="M11 17a7 7 0 0 0 14 0M18 24v4" stroke="var(--blue)" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+            녹음하거나 음성 파일을 선택하세요
+          </div>
+        </div>
+      </div>
+      <div class="info" id="info">지원 형식: WAV · MP3 · 음성 메모(M4A)</div>
+    </section>
+
+    <section class="card elevated" id="resultCard">
+      <h2>판별 결과 <small>AI ≥ 0.55 → 음성AI 챗봇 · 사람 &lt; 0.35 → 상담사</small></h2>
+      <div class="verdict-top">
+        <div>
+          <div class="verdict placeholder" id="verdict">판별 대기 중</div>
+          <div class="route" id="route"></div>
+          <div class="rule" id="rule"></div>
+        </div>
+        <div class="figure"><b id="score">—</b><span id="scoreCap">융합점수</span></div>
+      </div>
+      <div class="gauge"><div class="fillbar" id="gaugeFill"></div><div class="tick" style="left:35%"></div><div class="tick" style="left:55%"></div></div>
+      <div class="gauge-labels"><span style="left:0">사람</span><span style="left:35%">0.35</span><span style="left:55%">0.55</span><span style="left:100%">AI</span></div>
+      <div class="mods" id="mods"></div>
+      <label class="model-opt"><input type="checkbox" id="useModel"><span><b>AI 탐지모델 점수를 판정에 반영</b> · 실험 기능 — 영어로 학습한 공개 모델이라 한국어 사람 음성도 합성으로 보는 경우가 있습니다</span></label>
+    </section>
+
+    <section class="card full">
+      <h2>판별 근거 <small>특징별 측정값 · 행을 누르면 설명이 펼쳐집니다</small></h2>
+      <div class="ev-head"><span>판별 방법</span><span>항목</span><span>측정값</span><span>기준 (사람 ↔ AI)</span><span>AI 가능성</span><span>판단</span></div>
+      <div id="evList"><div class="ev-empty">음성을 입력하면 특징별 측정값이 표시됩니다.</div></div>
+    </section>
+
+    <section class="card full">
+      <h2>근거 요약</h2>
+      <ul class="summary" id="summary"><li class="lead" style="font-weight:400;color:var(--sub)">음성을 입력하면 판별 결과와 근거가 여기에 표시됩니다.</li></ul>
+    </section>
+  </div>
+  <footer>데모용 판별기입니다. AI 탐지모델은 공개 모델 AASIST(NAVER Clova, MIT 라이선스, ASVspoof 2019 영어 데이터 학습)를 기기 안에서 실행하며 기본은 참고용입니다. 워터마크 검출기는 미탑재이며, 운영 기준은 실통화 데이터 검증 후 확정해야 합니다.</footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="analyzer.js"></script>
+<script src="eval.js" defer></script>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var MAX_SEC = 30;
+  var ctx = null, stream = null, srcNode = null, proc = null, analyser = null, sink = null;
+  var recording = false, chunks = [], recStart = 0, levels = [], raf = 0;
+  var audio = null, result = null, playing = null;
+
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function kindColor(k) { return k === 'AI' ? css('--red') : (k === 'HUMAN' ? css('--green') : css('--orange')); }
+  function scoreColor(s) { return s >= 0.6 ? css('--red') : (s <= 0.4 ? css('--green') : css('--orange')); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 4200);
+  }
+  function setStatus(text, color, hint) {
+    $('status').textContent = text; $('status').style.color = color || css('--blue');
+    if (hint !== undefined) $('hint').textContent = hint;
+  }
+  function getCtx() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    return ctx;
+  }
+
+  // ---------------- 녹음
+  // 페이지 안에서 마이크를 쓸 수 없는 환경(claude.ai 링크 같은 내장 화면, HTTP 주소)인지 미리 판단
+  var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function detectMicBlocked() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
+    var inFrame; try { inFrame = window.self !== window.top; } catch (e) { inFrame = true; }
+    var pol = document.permissionsPolicy || document.featurePolicy;
+    if (pol && pol.allowsFeature) return !pol.allowsFeature('microphone');
+    return inFrame;
+  }
+  var micBlocked = detectMicBlocked();
+  function applyMicMode() {
+    if (!micBlocked) return;
+    $('recTitle').textContent = '녹음하기';
+    $('recSub').textContent = isIOS ? '음성 메모로 녹음 → 파일에 저장 → 선택' : '기기 녹음 앱이 열립니다 · 녹음 후 자동 판별';
+    $('hint').textContent = isIOS
+      ? '이 화면에서는 브라우저 마이크가 막혀 있어 기기 녹음 기능을 씁니다. 음성 메모 앱에서 녹음한 뒤 공유 → ‘파일에 저장’하고 선택하세요.'
+      : '이 화면에서는 브라우저 마이크가 막혀 있어 기기 녹음 앱으로 녹음합니다. 녹음을 마치면 자동으로 판별합니다.';
+  }
+  function recordWithDevice() {
+    $('captureInput').click();
+  }
+
+  async function startRec() {
+    if (micBlocked) { recordWithDevice(); return; }
+    try {
+      var c = getCtx(); await c.resume();
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+      });
+    } catch (e) {
+      if (e && e.name === 'NotFoundError') { toast('연결된 마이크를 찾을 수 없습니다. 녹음 파일을 열어 판별하세요.'); return; }
+      // 권한 거부 또는 내장 화면에서 차단 → 기기 녹음 방식으로 전환
+      micBlocked = true; applyMicMode();
+      toast('브라우저 마이크를 쓸 수 없어 기기 녹음 방식으로 바꿨습니다. 녹음 화면이 열리지 않으면 녹음 버튼을 다시 누르세요.');
+      try { recordWithDevice(); } catch (e2) { }
+      return;
+    }
+    stopPlay();
+    srcNode = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+    proc = ctx.createScriptProcessor(4096, 1, 1);
+    sink = ctx.createGain(); sink.gain.value = 0;
+    chunks = []; levels = [];
+    proc.onaudioprocess = function (e) { if (recording) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    srcNode.connect(analyser); srcNode.connect(proc); proc.connect(sink); sink.connect(ctx.destination);
+    recording = true; recStart = performance.now();
+    audio = null; result = null; clearResult();
+    $('recBtn').classList.add('on'); $('recBtn').setAttribute('aria-label', '정지 후 판별');
+    $('recTitle').textContent = '정지 후 판별'; $('recSub').textContent = '다 말했으면 버튼을 누르세요';
+    setBusy(true);
+    setStatus('녹음 중 — 말씀하세요', css('--red'), '00:00 · 최대 ' + MAX_SEC + '초');
+    $('waveEmpty').style.display = 'none';
+    tickRec();
+  }
+
+  function tickRec() {
+    if (!recording) return;
+    var sec = (performance.now() - recStart) / 1000;
+    var buf = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(buf);
+    var e = 0; for (var i = 0; i < buf.length; i++) e += buf[i] * buf[i];
+    levels.push(Math.sqrt(e / buf.length));
+    if (levels.length > 400) levels.shift();
+    $('hint').textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(Math.floor(sec % 60)).padStart(2, '0') + ' · 최대 ' + MAX_SEC + '초';
+    drawLive();
+    if (sec >= MAX_SEC) { stopRec(); return; }
+    raf = requestAnimationFrame(tickRec);
+  }
+
+  function stopRec() {
+    if (!recording) return;
+    recording = false; cancelAnimationFrame(raf);
+    try { srcNode.disconnect(); proc.disconnect(); sink.disconnect(); } catch (e) { }
+    stream.getTracks().forEach(function (t) { t.stop(); });
+    $('recBtn').classList.remove('on'); $('recBtn').setAttribute('aria-label', '녹음 시작');
+    $('recTitle').textContent = '녹음 시작'; $('recSub').textContent = '최대 30초 · 마이크 권한 필요';
+    setBusy(false);
+    var total = chunks.reduce(function (p, c) { return p + c.length; }, 0);
+    var s = new Float32Array(total), o = 0;
+    chunks.forEach(function (c) { s.set(c, o); o += c.length; });
+    analyze({ samples: s, sampleRate: ctx.sampleRate, channels: 1, bits: 32, meta: '', fromMic: true, label: '마이크 녹음' });
+  }
+
+  function setBusy(b) { ['fileBtn', 'sampleBtn', 'noisyBtn'].forEach(function (id) { $(id).disabled = b; }); $('playBtn').disabled = b || !audio; }
+
+  // ---------------- 파일 / 예시
+  function loadBuffer(buf, label) {
+    var w;
+    try { w = AIVD.readWav(buf, AIVD.MAX_SEC); } catch (e) { fail(e.message); return; }
+    if (w) { w.label = label; analyze(w); return; }
+    // WAV가 아니면 브라우저 디코더 사용 (MP3, M4A 등)
+    setStatus('디코딩 중…', css('--blue'));
+    // 버퍼를 복사하지 않고 그대로 넘김 (긴 파일에서 메모리·시간 절약)
+    getCtx().decodeAudioData(buf, function (ab) {
+      // 분석에 쓰는 앞 60초만 모노로 합침 (긴 통화 녹음도 전체를 변환하지 않음)
+      var n = Math.min(ab.length, Math.floor(AIVD.MAX_SEC * ab.sampleRate)), ch = ab.numberOfChannels, s = new Float32Array(n);
+      if (ch === 1) s.set(ab.getChannelData(0).subarray(0, n));
+      else for (var c = 0; c < ch; c++) { var d = ab.getChannelData(c); for (var i = 0; i < n; i++) s[i] += d[i] / ch; }
+      analyze({ samples: s, sampleRate: ab.sampleRate, channels: ch, bits: 32, meta: '', compressed: true, label: label,
+        totalSec: ab.length / ab.sampleRate, truncated: n < ab.length });
+    }, function () { fail('이 오디오 형식은 열 수 없습니다. WAV 파일을 사용해 주세요.'); });
+  }
+  // samples.js를 한 번만 내려받음 (미리 받기와 버튼 누름이 겹쳐도 중복 다운로드 없음)
+  var sampleWaiters = null;
+  function fetchSamples(cb) {
+    if (window.AIVD_SAMPLES) { if (cb) cb(true); return; }
+    if (sampleWaiters) { if (cb) sampleWaiters.push(cb); return; }
+    sampleWaiters = cb ? [cb] : [];
+    var sc = document.createElement('script'); sc.src = 'samples.js'; sc.async = true;
+    function done(ok) { var w = sampleWaiters; sampleWaiters = null; if (!ok) sc.remove(); w.forEach(function (f) { f(ok); }); }
+    sc.onload = function () { done(!!window.AIVD_SAMPLES); };
+    sc.onerror = function () { done(false); };
+    document.head.appendChild(sc);
+  }
+  // 예시 음성(약 0.9MB)은 첫 화면이 뜬 뒤 한가할 때 미리 받아 둠 (첫 화면 로딩은 그대로 가벼움)
+  function loadSample(key, label) {
+    if (!window.AIVD_SAMPLES) {
+      setStatus('예시 음성 불러오는 중…', css('--blue'));
+      fetchSamples(function (ok) {
+        if (ok) loadSample(key, label);
+        else { toast('예시 음성 파일(samples.js)을 불러오지 못했습니다.'); setStatus('음성 입력 대기 중', css('--blue')); }
+      });
+      return;
+    }
+    if (!AIVD_SAMPLES[key]) { toast('예시 음성 파일(samples.js)이 없습니다.'); return; }
+    var bin = atob(AIVD_SAMPLES[key]), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    loadBuffer(u8.buffer, label);
+    play();
+  }
+
+  var worker = null, jobSeq = 0;
+  function getWorker() {
+    if (worker === false || typeof Worker === 'undefined') return null;
+    if (!worker) { try { worker = new Worker('worker.js'); } catch (e) { worker = false; return null; } }
+    return worker;
+  }
+
+  function analyze(a) {
+    stopPlay();
+    audio = a; result = null;
+    $('playBtn').disabled = false;
+    $('waveEmpty').style.display = 'none';
+    setStatus('분석 중…', css('--blue'), '잠시만 기다려 주세요.');
+    drawWave();
+    var job = ++jobSeq;
+    function finish(r, err) {
+      if (job !== jobSeq) return;            // 그사이 다른 파일을 열었으면 무시
+      if (err) fail(err); else { result = r; render(); runModel(a, r, job); }
+      $('info').textContent = a.label + '   ·   ' + (a.totalSec || a.samples.length / a.sampleRate).toFixed(1) + '초' +
+        (a.truncated ? ' (앞 ' + AIVD.MAX_SEC + '초 분석)' : '') + ' · ' + a.sampleRate.toLocaleString('ko-KR') + 'Hz' +
+        (result ? ' · 발화 ' + result.speechSec.toFixed(1) + '초' : '');
+      drawWave();
+    }
+    function runHere() {
+      setTimeout(function () { try { finish(AIVD.run(a)); } catch (e) { finish(null, e.message); } }, 30);
+    }
+    // 백그라운드 스레드(Web Worker)에서 분석 → 화면이 멈추지 않음. 사용할 수 없는 환경이면 화면 스레드에서 분석
+    var w = getWorker();
+    if (!w) { runHere(); return; }
+    var msg = { samples: a.samples, sampleRate: a.sampleRate, channels: a.channels, bits: a.bits, meta: a.meta || '',
+      compressed: !!a.compressed, fromMic: !!a.fromMic, totalSec: a.totalSec || 0, truncated: !!a.truncated };
+    w.onmessage = function (e) { if (e.data.ok) finish(e.data.result); else finish(null, e.data.message); };
+    w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); worker = false; runHere(); };
+    try { w.postMessage(msg); } catch (e) { worker = false; runHere(); }
+  }
+  // ---------------- AI 탐지모델 (별도 스레드 · 기본 판정 뒤에 이어서 실행)
+  var modelWorker = null, modelRes = null, modelErr = null, modelFallback = false;
+  var useModel = false;
+  try { useModel = localStorage.getItem('aivd.useModel') === '1'; } catch (e) { }
+  $('useModel').checked = useModel;
+  $('useModel').addEventListener('change', function () {
+    useModel = this.checked;
+    try { localStorage.setItem('aivd.useModel', useModel ? '1' : '0'); } catch (e) { }
+    if (result) { applyModel(); render(); }
+  });
+  function getModelWorker() {
+    if (modelFallback || typeof Worker === 'undefined') return null;
+    if (!modelWorker) { try { modelWorker = new Worker('worker.js'); } catch (e) { modelFallback = true; return null; } }
+    return modelWorker;
+  }
+  function runModel(a, r, job) {
+    modelRes = null; modelErr = null;
+    var sr = a.sampleRate, from = Math.max(0, Math.floor((r.speechStartSec - 0.3) * sr));
+    var seg = a.samples.slice(from, Math.min(a.samples.length, from + Math.ceil(13.5 * sr)));
+    var startSec = r.speechStartSec - from / sr;
+    function done(res, err) {
+      if (job !== jobSeq || !result) return;
+      modelRes = res; modelErr = err; applyModel(); render();
+    }
+    function onMain() {            // 워커를 쓸 수 없는 환경: 화면 스레드에서 실행
+      function go() {
+        AASIST.load('').then(function () {
+          setTimeout(function () { try { done(AASIST.scoreAudio(seg, sr, startSec, 3)); } catch (e) { done(null, e.message); } }, 30);
+        }, function (e) { done(null, e.message); });
+      }
+      if (window.AASIST) go();
+      else { var sc = document.createElement('script'); sc.src = 'aasist.js'; sc.onload = go; sc.onerror = function () { done(null, '모델 파일을 불러오지 못했습니다.'); }; document.head.appendChild(sc); }
+    }
+    var w = getModelWorker();
+    if (!w) { onMain(); return; }
+    w.onmessage = function (e) {
+      var d = e.data; if (d.job !== job) return;
+      if (d.ok) done(d.model); else done(null, d.message);
+    };
+    w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); modelWorker = null; modelFallback = true; onMain(); };
+    try { w.postMessage({ type: 'model', job: job, samples: seg, sampleRate: sr, startSec: startSec }, [seg.buffer]); }
+    catch (e) { modelFallback = true; onMain(); }
+  }
+  function applyModel() { AIVD.setModel(result, modelRes, modelErr, useModel); }
+
+  function fail(msg) {
+    result = null; clearResult();
+    setStatus('판별할 수 없습니다', css('--red'), msg);
+    $('verdict').textContent = '판별 불가'; $('verdict').className = 'verdict placeholder';
+    $('summary').innerHTML = '<li class="lead">판별하지 못했습니다: ' + esc(msg) + '</li>';
+  }
+
+  // ---------------- 재생
+  function play() {
+    if (!audio) return;
+    stopPlay();
+    var c = getCtx(); c.resume();
+    var b = c.createBuffer(1, audio.samples.length, audio.sampleRate);
+    b.getChannelData(0).set(audio.samples);
+    playing = c.createBufferSource(); playing.buffer = b; playing.connect(c.destination); playing.start();
+  }
+  function stopPlay() { if (playing) { try { playing.stop(); } catch (e) { } playing = null; } }
+
+  // ---------------- 결과 표시
+  function clearResult() {
+    $('verdict').textContent = recording ? '녹음 중 — 정지하면 판별합니다' : '판별 대기 중';
+    $('verdict').className = 'verdict placeholder'; $('verdict').style.color = '';
+    $('route').textContent = ''; $('rule').textContent = '';
+    $('score').textContent = '—'; $('scoreCap').textContent = '융합점수';
+    $('gaugeFill').style.width = '0';
+    renderMods(null);
+    $('evList').innerHTML = '<div class="ev-empty">' + (recording ? '녹음이 끝나면 측정값이 표시됩니다.' : '음성을 입력하면 특징별 측정값이 표시됩니다.') + '</div>';
+    $('summary').innerHTML = '';
+  }
+
+  function renderMods(R) {
+    var h = '<div class="mod-row head"><span>판별 방법</span><span>가중치</span><span>AI 가능성</span><span></span><span>신뢰도</span></div>';
+    ['L', 'A', 'D', 'P', 'C'].forEach(function (k) {
+      var info = AIVD.MOD[k], m = R ? R.modules.filter(function (z) { return z.key === k; })[0] : null;
+      h += '<div class="mod-row"><span>' + info.name + '</span><span class="w">' + info.w.toFixed(2) + '</span>';
+      if (!m) h += '<div class="bar"></div><span></span><span></span>';
+      else if (m.s === null) h += '<div class="bar"></div><span class="abst">' + esc(m.note) + '</span>';
+      else {
+        var c = scoreColor(m.s);
+        h += '<div class="bar"><b style="width:' + Math.max(4, m.s * 100) + '%;background:' + c + '"></b></div>' +
+          '<span class="s" style="color:' + c + '">' + m.s.toFixed(2) + '</span><span class="c">' + m.c.toFixed(2) + '</span>';
+      }
+      h += '</div>';
+    });
+    $('mods').innerHTML = h;
+  }
+
+  function render() {
+    var R = result, kc = kindColor(R.kind);
+    setStatus(R.verdict, kc, '다시 판별하려면 녹음하거나 다른 파일을 선택하세요.');
+    $('verdict').textContent = R.verdict; $('verdict').className = 'verdict'; $('verdict').style.color = kc;
+    $('route').textContent = R.route;
+    $('rule').textContent = R.hardRule || '';
+    $('score').textContent = R.fused === null ? '—' : R.fused.toFixed(2);
+    $('scoreCap').textContent = '융합점수 · 근거량 ' + R.evidence.toFixed(2);
+    var g = $('gaugeFill'); g.style.background = kc;
+    requestAnimationFrame(function () { g.style.width = (R.fused === null ? 0 : Math.max(2, R.fused * 100)) + '%'; });
+    renderMods(R);
+
+    var h = '';
+    R.features.forEach(function (f) {
+      var ab = f.score === null, c = ab ? css('--faint') : (f.refOnly ? css('--sub') : scoreColor(f.score));
+      h += '<div class="ev-row' + (ab ? ' abst' : '') + '" role="button" tabindex="0" aria-expanded="false">' +
+        '<span class="ev-mod">' + esc(f.modName) + '</span>' +
+        '<span class="ev-name">' + esc(f.name) + '</span>' +
+        '<span class="ev-val">' + esc(f.value) + '</span>' +
+        '<span class="ev-ref">' + esc(f.ref) + '</span>' +
+        '<span class="ev-score">' + (ab ? '—' : '<span class="bar"><b style="width:' + Math.max(8, f.score * 100) + '%;background:' + c + '"></b></span><span style="color:' + c + '">' + f.score.toFixed(2) + '</span>') + '</span>' +
+        '<span class="ev-judge" style="color:' + c + '"><i class="dot" style="background:' + c + '"></i>' + esc(f.judge) + '</span>' +
+        '<span class="ev-explain">' + esc(f.explain) + (ab || f.refOnly ? '' : '  (신뢰도 ' + f.conf.toFixed(2) + ')') + '</span>' +
+        '</div>';
+    });
+    $('evList').innerHTML = h;
+
+    var s = '<li class="lead">' + esc(R.verdict) + '  ' + esc(R.route) +
+      (R.fused === null ? '' : '  <span style="color:var(--sub);font-weight:400">(융합점수 ' + R.fused.toFixed(2) + ' · 근거량 ' + R.evidence.toFixed(2) + ')</span>') + '</li>';
+    R.reasons.forEach(function (r) { s += '<li>' + esc(r) + '</li>'; });
+    $('summary').innerHTML = s;
+  }
+
+  $('evList').addEventListener('click', function (e) {
+    var row = e.target.closest('.ev-row'); if (!row) return;
+    var open = row.classList.toggle('open'); row.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  $('evList').addEventListener('keydown', function (e) {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('ev-row')) { e.preventDefault(); e.target.click(); }
+  });
+
+  // ---------------- 파형
+  function sizeCanvas() {
+    var cv = $('waveCanvas'), r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d);
+    var g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+    return { g: g, W: r.width, H: r.height };
+  }
+  function roundRect(g, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fill();
+  }
+  function drawLive() {
+    var o = sizeCanvas(), g = o.g, W = o.W, H = o.H;
+    g.clearRect(0, 0, W, H);
+    var bw = 4, gap = 3, n = Math.floor((W - 24) / (bw + gap)), red = css('--red');
+    g.fillStyle = red;
+    for (var i = 0; i < n; i++) {
+      var lv = levels[levels.length - n + i] || 0;
+      var h = Math.max(4, Math.min(H - 20, (H - 20) * Math.min(1, Math.sqrt(lv) * 2.2)));
+      roundRect(g, 12 + i * (bw + gap), H / 2 - h / 2, bw, h, 2);
+    }
+  }
+  function drawWave() {
+    if (recording) return;
+    var o = sizeCanvas(), g = o.g, W = o.W, H = o.H;
+    g.clearRect(0, 0, W, H);
+    if (!audio) { $('waveEmpty').style.display = ''; return; }
+    var s = audio.samples, dur = s.length / audio.sampleRate;
+    if (result) {
+      var m = result.speechMask; g.fillStyle = css('--speech');
+      for (var i = 0; i < m.length; i++) {
+        if (!m[i]) continue;
+        var j = i; while (j < m.length && m[j]) j++;
+        var x0 = i * result.hopSec / dur * W, x1 = j * result.hopSec / dur * W;
+        roundRect(g, x0, 6, Math.max(2, x1 - x0), H - 12, 6);
+        i = j;
+      }
+    }
+    var peak = 1e-6; for (var k = 0; k < s.length; k += 4) { var a = Math.abs(s[k]); if (a > peak) peak = a; }
+    var scale = (H / 2 - 12) / Math.max(peak, 0.05), per = Math.max(1, Math.floor(s.length / W) * 2);
+    g.strokeStyle = css('--blue'); g.lineWidth = 1.2; g.beginPath();
+    for (var x = 2; x < W - 2; x += 2) {
+      var st = Math.floor(x * s.length / W), en = Math.min(s.length, st + per), mn = 0, mx = 0;
+      for (var q = st; q < en; q++) { if (s[q] < mn) mn = s[q]; if (s[q] > mx) mx = s[q]; }
+      g.moveTo(x, H / 2 - mx * scale); g.lineTo(x, H / 2 - mn * scale + 1);
+    }
+    g.stroke();
+    g.fillStyle = css('--sub'); g.font = '12px -apple-system, "Malgun Gothic", sans-serif';
+    g.fillText('발화 구간', 10, 18);
+    var d = dur.toFixed(1) + '초'; g.fillText(d, W - g.measureText(d).width - 10, H - 10);
+  }
+
+  // ---------------- 이벤트
+  $('recBtn').addEventListener('click', function () { if (recording) stopRec(); else startRec(); });
+  $('fileBtn').addEventListener('click', function () { $('fileInput').click(); });
+  function readPicked(input, prefix) {
+    var f = input.files[0]; if (!f) return;
+    setStatus('파일 읽는 중…', css('--blue'), f.name);
+    var done = function (b) { loadBuffer(b, prefix + f.name); };
+    if (f.arrayBuffer) f.arrayBuffer().then(done, function () { fail('파일을 읽지 못했습니다.'); });
+    else { var r = new FileReader(); r.onload = function () { done(r.result); }; r.onerror = function () { fail('파일을 읽지 못했습니다.'); }; r.readAsArrayBuffer(f); }
+    input.value = '';
+  }
+  $('fileInput').addEventListener('change', function () { readPicked(this, ''); });
+  $('captureInput').addEventListener('change', function () { readPicked(this, '기기 녹음 · '); });
+  $('sampleBtn').addEventListener('click', function () { loadSample('clean', 'AI 합성음 예시 (Windows 한국어 TTS)'); });
+  $('noisyBtn').addEventListener('click', function () { loadSample('noisy', '잡음 섞인 AI 합성음 예시'); });
+  $('playBtn').addEventListener('click', play);
+  document.addEventListener('dragover', function (e) { e.preventDefault(); });
+  document.addEventListener('drop', function (e) {
+    e.preventDefault();
+    if ($('mainView').hidden) return;   // 평가 화면에서는 판별 화면으로 넘기지 않음
+    var f = e.dataTransfer.files[0]; if (f) f.arrayBuffer().then(function (b) { loadBuffer(b, f.name); });
+  });
+  var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(drawWave, 120); });
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (result) render(); drawWave(); });
+
+  renderMods(null); drawWave();
+  applyMicMode();
+  // 첫 판별이 빠르도록 분석 스레드를 미리 띄우고, 화면이 한가할 때 예시 음성을 미리 받아 둠
+  getWorker();
+  var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 1500); };
+  idle(function () {
+    if (navigator.connection && navigator.connection.saveData) return;
+    fetchSamples(null);
+  });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });
+  window.__aivd = { analyze: analyze, loadSample: loadSample, get result() { return result; } };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+model/aasist/
+model/*.bin
+model/AASIST*.json
+model/weights.c
+model/aasist.wasm
+__pycache__/
+.DS_Store
